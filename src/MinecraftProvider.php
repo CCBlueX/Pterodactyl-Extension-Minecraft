@@ -21,6 +21,10 @@ class MinecraftProvider extends ExtensionProvider
         'https://assets.mcasset.cloud/latest/assets/minecraft/textures/block/{name}.png',
     ];
 
+    public const string ITEM_ICON_URL_PATTERN = '#^https?://[^\s/]+(?:/[^\s]*)?$#i';
+
+    public const array ITEM_ICON_RULES = ['required', 'string', 'max:255', 'regex:'.self::ITEM_ICON_URL_PATTERN];
+
     public function register(): void
     {
         $this->app->scoped(Panel::class);
@@ -51,7 +55,7 @@ class MinecraftProvider extends ExtensionProvider
             ExtensionSettingDefinition::make('item_icons', 'item_icons', self::ITEM_ICONS, [])
                 ->label('Item icon URLs')
                 ->help('Tried in order for every inventory slot. {name} is the item id without "minecraft:".')
-                ->list(['url', 'max:255'], 5)
+                ->list(self::ITEM_ICON_RULES, 5)
                 ->frontend(),
             ExtensionSettingDefinition::make('uuid_lookup', 'uuid_lookup', true, ['boolean'])
                 ->label('Look up UUIDs at Mojang')
@@ -59,7 +63,7 @@ class MinecraftProvider extends ExtensionProvider
                 ->field('toggle'),
             ExtensionSettingDefinition::make('query_host', 'query_host', '', ['nullable', 'string', 'max:255'])
                 ->label('Query host')
-                ->help('Host the Panel uses to reach game servers for player counts. Leave empty to use the allocation address.'),
+                ->help('Host the Panel uses to reach game servers for player counts. Leave empty to use the allocation address or node FQDN.'),
             ExtensionSettingDefinition::make('mclogs_url', 'mclogs_url', 'https://api.mclo.gs/1/log', ['required', 'url', 'max:255'])
                 ->label('mclo.gs API')
                 ->help('Endpoint for sharing logs. Change it for a self-hosted mclo.gs.'),

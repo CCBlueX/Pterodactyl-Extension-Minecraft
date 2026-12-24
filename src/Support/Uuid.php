@@ -15,9 +15,20 @@ final class Uuid
 
     public static function normalize(string $uuid): string
     {
-        $hex = mb_strtolower(str_replace('-', '', $uuid));
+        if (mb_strlen($uuid, '8bit') === 36 && $uuid[8] === '-' && $uuid[13] === '-' && $uuid[18] === '-' && $uuid[23] === '-') {
+            return mb_strtolower($uuid, '8bit');
+        }
 
-        return sprintf('%s-%s-%s-%s-%s', mb_substr($hex, 0, 8), mb_substr($hex, 8, 4), mb_substr($hex, 12, 4), mb_substr($hex, 16, 4), mb_substr($hex, 20));
+        $hex = mb_strtolower(str_replace('-', '', $uuid), '8bit');
+
+        return sprintf(
+            '%s-%s-%s-%s-%s',
+            mb_substr($hex, 0, 8, '8bit'),
+            mb_substr($hex, 8, 4, '8bit'),
+            mb_substr($hex, 12, 4, '8bit'),
+            mb_substr($hex, 16, 4, '8bit'),
+            mb_substr($hex, 20, null, '8bit'),
+        );
     }
 
     /** The UUID an offline-mode server assigns to a player name. */

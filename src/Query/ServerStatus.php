@@ -16,7 +16,47 @@ final readonly class ServerStatus
 {
     private const int CACHE_SECONDS = 15;
 
+    private const int HOST_CACHE_SECONDS = 600;
+
     public function __construct(private ExtensionSettingsRegistry $settings) {}
+
+    /**
+     * Ordered, deduplicated host candidates to ping.
+     *
+     * @return list<string>
+     */
+    public static function hostCandidates(string $override, ?string $ipAlias, ?string $ip, ?string $nodeFqdn): array
+    {
+        $override = mb_trim($override);
+
+        if ($override !== '') {
+            return [$override];
+        }
+
+        $candidates = [];
+        $add = static function (?string $host) use (&$candidates): void {
+            $host = mb_trim((string) $host);
+
+            if ($host === '' || in_array($host, ['0.0.0.0', '::', '[::]'], true)) {
+                return;
+            }
+
+            foreach ($candidates as $existing) {
+                if (mb_strtolower($existing) === mb_strtolower($host)) {
+                    return;
+                }
+            }
+
+            $candidates[] = $host;
+        };
+
+        $primary = ($ipAlias !== null && mb_trim($ipAlias) !== '') ? $ipAlias : $ip;
+        $add($primary);
+        $add($nodeFqdn);
+        $add($ip);
+
+        return $candidates;
+    }
 
     /**
      * @param  array<string, string>  $properties
@@ -39,6 +79,11 @@ final readonly class ServerStatus
     private static function key(Server $server): string
     {
         return "ext:minecraft:status:{$server->uuid}";
+    }
+
+    private static function hostKey(Server $server): string
+    {
+        return "ext:minecraft:status_host:{$server->uuid}";
     }
 
     private static function plainText(mixed $component): ?string
@@ -66,26 +111,39 @@ final readonly class ServerStatus
      */
     private function query(Server $server, array $properties): array
     {
-        $host = $this->host($server);
+        $candidates = $this->hosts($server);
         $port = (int) $server->allocation->port;
         $result = ['online' => false, 'players' => 0, 'max' => 0, 'version' => null, 'motd' => null, 'names' => [], 'source' => 'none'];
+        $matchedHost = null;
+        $timeout = count($candidates) > 1 ? 2.0 : 3.0;
 
-        try {
-            $status = ServerListPing::ping($host, $port);
-            $result = [
-                'online' => true,
-                'players' => (int) ($status['players']['online'] ?? 0),
-                'max' => (int) ($status['players']['max'] ?? 0),
-                'version' => isset($status['version']['name']) ? (string) $status['version']['name'] : null,
-                'motd' => self::plainText($status['description'] ?? null),
-                'names' => array_values(array_map(
-                    static fn (array $player): array => ['name' => (string) ($player['name'] ?? ''), 'uuid' => isset($player['id']) ? (string) $player['id'] : null],
-                    array_filter($status['players']['sample'] ?? [], static fn (mixed $player): bool => is_array($player) && isset($player['name']) && $player['name'] !== 'Anonymous Player'),
-                )),
-                'source' => 'ping',
-            ];
-        } catch (Throwable) {
+        foreach ($candidates as $host) {
+            try {
+                $status = ServerListPing::ping($host, $port, $timeout);
+                $matchedHost = $host;
+                $result = [
+                    'online' => true,
+                    'players' => (int) ($status['players']['online'] ?? 0),
+                    'max' => (int) ($status['players']['max'] ?? 0),
+                    'version' => isset($status['version']['name']) ? (string) $status['version']['name'] : null,
+                    'motd' => self::plainText($status['description'] ?? null),
+                    'names' => array_values(array_map(
+                        static fn (array $player): array => ['name' => (string) ($player['name'] ?? ''), 'uuid' => isset($player['id']) ? (string) $player['id'] : null],
+                        array_filter($status['players']['sample'] ?? [], static fn (mixed $player): bool => is_array($player) && isset($player['name']) && $player['name'] !== 'Anonymous Player'),
+                    )),
+                    'source' => 'ping',
+                ];
+                break;
+            } catch (Throwable) {
+            }
+        }
+
+        if ($matchedHost === null) {
             return $result;
+        }
+
+        if (count($candidates) > 1) {
+            Cache::put(self::hostKey($server), $matchedHost, self::HOST_CACHE_SECONDS);
         }
 
         if (($properties['enable-query'] ?? 'false') !== 'true' || $result['players'] === 0) {
@@ -93,7 +151,7 @@ final readonly class ServerStatus
         }
 
         try {
-            $query = GameSpyQuery::query($host, (int) ($properties['query.port'] ?? $port));
+            $query = GameSpyQuery::query($matchedHost, (int) ($properties['query.port'] ?? $port));
             $result['names'] = array_map(static fn (string $name): array => ['name' => $name, 'uuid' => null], $query['players']);
             $result['source'] = 'query';
         } catch (Throwable) {
@@ -102,17 +160,27 @@ final readonly class ServerStatus
         return $result;
     }
 
-    private function host(Server $server): string
+    /** @return list<string> */
+    private function hosts(Server $server): array
     {
-        $override = (string) ($this->settings->get('minecraft')?->get('query_host') ?? '');
+        $allocation = $server->allocation;
+        $candidates = self::hostCandidates(
+            (string) ($this->settings->get('minecraft')?->get('query_host') ?? ''),
+            $allocation->ip_alias,
+            $allocation->ip,
+            $server->node->fqdn,
+        );
 
-        if ($override !== '') {
-            return $override;
+        if (count($candidates) <= 1) {
+            return $candidates;
         }
 
-        $allocation = $server->allocation;
-        $ip = $allocation->ip_alias ?: $allocation->ip;
+        $remembered = Cache::get(self::hostKey($server));
 
-        return in_array($ip, ['0.0.0.0', '::'], true) ? $server->node->fqdn : $ip;
+        if (is_string($remembered) && in_array($remembered, $candidates, true)) {
+            return [$remembered, ...array_values(array_filter($candidates, static fn (string $host): bool => $host !== $remembered))];
+        }
+
+        return $candidates;
     }
 }

@@ -37,41 +37,108 @@ export interface BannedIp {
     created: string | null;
 }
 
+export type PlayerFilter = 'all' | 'online' | 'banned' | 'whitelisted' | 'ops';
+
+export interface PlayerCounts {
+    total: number;
+    online: number;
+    ops: number;
+    whitelisted: number;
+    banned: number;
+    banned_ips: number;
+}
+
+export interface PlayersQuery {
+    filter?: PlayerFilter;
+    q?: string;
+    page?: number;
+    per_page?: number;
+    fresh?: boolean;
+}
+
 export interface PlayersResponse {
     status: ServerStatus & { source: 'ping' | 'query' | 'none' };
     whitelist_enabled: boolean;
     online_mode: boolean;
     players: Player[];
+    total: number;
+    page: number;
+    per_page: number;
+    total_pages: number;
+    counts: PlayerCounts;
+    online_players: string[];
+    partial: boolean;
+    partial_reason: string | null;
     banned_ips: BannedIp[];
+}
+
+export interface ItemEnchantment {
+    id: string;
+    level: number;
+}
+
+export interface ItemPotionEffect {
+    id: string;
+    amplifier: number;
+    duration: number;
+}
+
+export interface ItemTrim {
+    pattern: string;
+    material: string;
 }
 
 export interface Item {
     id: string;
     count: number;
     name: string | null;
+    custom_name?: boolean;
     enchanted: boolean;
+    enchantments?: ItemEnchantment[];
+    stored_enchantments?: ItemEnchantment[];
+    lore?: string[];
     damage: number;
+    max_damage?: number | null;
+    unbreakable?: boolean;
+    potion?: string | null;
+    potion_effects?: ItemPotionEffect[];
+    dyed_color?: string | null;
+    trim?: ItemTrim | null;
+    container?: Slot[] | null;
+    bundle?: Item[] | null;
 }
 
 export type Slot = Item | null;
 
+export type InventorySection = 'hotbar' | 'main' | 'armor' | 'offhand' | 'ender_chest';
+export type ArmorPart = 'head' | 'chest' | 'legs' | 'feet';
+
+export interface SlotLocation {
+    section: InventorySection;
+    slot: number | ArmorPart;
+    container_slot?: number;
+    bundle_index?: number;
+}
+
+export interface PlayerInventoryData {
+    inventory: {
+        armor: { head: Slot; chest: Slot; legs: Slot; feet: Slot };
+        offhand: Slot;
+        main: Slot[];
+        hotbar: Slot[];
+    };
+    ender_chest: Slot[];
+    health: number;
+    food: number;
+    xp_level: number;
+    game_mode: string;
+    dimension: string;
+    position: [number, number, number] | null;
+}
+
 export interface PlayerDetails {
     uuid: string;
-    data: {
-        inventory: {
-            armor: { head: Slot; chest: Slot; legs: Slot; feet: Slot };
-            offhand: Slot;
-            main: Slot[];
-            hotbar: Slot[];
-        };
-        ender_chest: Slot[];
-        health: number;
-        food: number;
-        xp_level: number;
-        game_mode: string;
-        dimension: string;
-        position: [number, number, number] | null;
-    } | null;
+    data: PlayerInventoryData | null;
     statistics: {
         play_time: number;
         deaths: number;
@@ -134,8 +201,9 @@ export const keys = {
     logContent: (server: string, path: string) => ['minecraft', server, 'log', path] as const,
     status: (server: string) => ['minecraft', server, 'status'] as const,
     properties: (server: string) => ['minecraft', server, 'properties'] as const,
-    players: (server: string) => ['minecraft', server, 'players'] as const,
-    player: (server: string, uuid: string) => ['minecraft', server, 'players', uuid] as const,
+    playersRoot: (server: string) => ['minecraft', server, 'players'] as const,
+    players: (server: string, query: PlayersQuery = {}) => ['minecraft', server, 'players', query] as const,
+    player: (server: string, uuid: string) => ['minecraft', server, 'player', uuid] as const,
     history: (server: string) => ['minecraft', server, 'history'] as const,
     logs: (server: string) => ['minecraft', server, 'logs'] as const,
 };
@@ -153,11 +221,40 @@ export const saveProperties = async (server: string, values: Record<string, stri
 export const saveRawProperties = async (server: string, contents: string) =>
     (await http.put<PropertiesResponse>(`${base(server)}/properties/raw`, { contents })).data;
 
-export const getPlayers = async (server: string, fresh = false) =>
-    (await http.get<PlayersResponse>(`${base(server)}/players`, { params: fresh ? { fresh: 1 } : {} })).data;
+export const getPlayers = async (server: string, query: PlayersQuery = {}) => {
+    const params: Record<string, string | number> = {};
+
+    if (query.filter && query.filter !== 'all') {
+        params.filter = query.filter;
+    }
+
+    if (query.q && query.q.trim() !== '') {
+        params.q = query.q.trim();
+    }
+
+    if (query.page && query.page > 1) {
+        params.page = query.page;
+    }
+
+    if (query.per_page) {
+        params.per_page = query.per_page;
+    }
+
+    if (query.fresh) {
+        params.fresh = 1;
+    }
+
+    return (await http.get<PlayersResponse>(`${base(server)}/players`, { params })).data;
+};
 
 export const getPlayer = async (server: string, uuid: string) =>
     (await http.get<PlayerDetails>(`${base(server)}/players/${uuid}`)).data;
+
+export const movePlayerItem = async (server: string, uuid: string, from: SlotLocation, to: SlotLocation) =>
+    (await http.post<{ message: string; data: PlayerInventoryData }>(`${base(server)}/players/${uuid}/items/move`, { from, to })).data;
+
+export const deletePlayerItem = async (server: string, uuid: string, target: SlotLocation) =>
+    (await http.post<{ message: string; data: PlayerInventoryData }>(`${base(server)}/players/${uuid}/items/delete`, { target })).data;
 
 export const runPlayerAction = async (server: string, action: PlayerAction, input: Record<string, unknown> = {}) =>
     (await http.post<{ message: string }>(`${base(server)}/players/actions`, { action, ...input })).data;

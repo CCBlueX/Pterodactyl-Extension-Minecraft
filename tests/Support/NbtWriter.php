@@ -38,10 +38,12 @@ final class NbtWriter
             4 => pack('J', $payload),
             5 => pack('G', $payload),
             6 => pack('E', $payload),
+            7 => pack('N', count($payload)).($payload === [] ? '' : pack('c*', ...$payload)),
             8 => self::string($payload),
             9 => chr($payload[0]).pack('N', count($payload[1])).implode('', array_map(static fn (mixed $item): string => self::payload($payload[0], $item), $payload[1])),
             10 => self::compound($payload),
             11 => pack('N', count($payload)).implode('', array_map(static fn (int $value): string => pack('N', $value & 0xFFFFFFFF), $payload)),
+            12 => pack('N', count($payload)).implode('', array_map(static fn (int $value): string => pack('J', $value), $payload)),
         };
     }
 

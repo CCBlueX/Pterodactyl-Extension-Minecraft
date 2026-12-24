@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Minecraft\Panel\Panel;
 use Minecraft\Query\ServerStatus;
+use Minecraft\Services\PlayerRoster;
 use Minecraft\Services\ServerFiles;
 use Minecraft\Services\UuidResolver;
 use Minecraft\Support\PlayerLists;
@@ -55,6 +56,7 @@ final class PlayerActionController extends Controller
         private readonly Panel $panel,
         private readonly ServerFiles $files,
         private readonly ServerStatus $status,
+        private readonly PlayerRoster $roster,
         private readonly UuidResolver $uuids,
     ) {}
 
@@ -78,6 +80,7 @@ final class PlayerActionController extends Controller
         };
 
         $this->status->forget($server);
+        $this->roster->forget($server);
 
         return new JsonResponse(['message' => $message]);
     }
@@ -205,8 +208,7 @@ final class PlayerActionController extends Controller
         ];
 
         foreach ($targets as $directory => $candidates) {
-            $existing = array_column($this->panel->list($server, $directory), 'name');
-            $this->panel->delete($server, "/{$directory}", array_values(array_intersect($candidates, $existing)));
+            $this->panel->deleteDirect($server, "/{$directory}", $candidates);
         }
 
         return "Wiped the saved data of {$name}.";

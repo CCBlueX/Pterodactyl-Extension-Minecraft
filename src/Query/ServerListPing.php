@@ -16,7 +16,8 @@ final class ServerListPing
     /** @return array<string, mixed> */
     public static function ping(string $host, int $port, float $timeout = 3.0): array
     {
-        $socket = @stream_socket_client("tcp://{$host}:{$port}", $code, $message, $timeout);
+        $address = str_contains($host, ':') && ! str_starts_with($host, '[') ? "[{$host}]" : $host;
+        $socket = @stream_socket_client("tcp://{$address}:{$port}", $code, $message, $timeout);
 
         if ($socket === false) {
             throw new RuntimeException("Could not connect to {$host}:{$port}: {$message}");

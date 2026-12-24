@@ -40,6 +40,21 @@ final class Panel
         return $this->exists($server, $path) ? $this->reader->read($server, $path, $maxBytes) : null;
     }
 
+    /** Reads a file directly without listing its parent directory, returning null when missing. */
+    public function readDirect(Server $server, string $path, int $maxBytes): ?string
+    {
+        try {
+            return $this->reader->read($server, $path, $maxBytes);
+        } catch (DaemonConnectionException $exception) {
+            // Wings 1.13 returns HTTP 500 for missing files; newer versions return 404.
+            if (in_array($exception->getStatusCode(), [404, 500], true)) {
+                return null;
+            }
+
+            throw $exception;
+        }
+    }
+
     public function exists(Server $server, string $path): bool
     {
         $path = mb_trim($path, '/');
@@ -55,6 +70,15 @@ final class Panel
     public function readJson(Server $server, string $path, int $maxBytes = 4 * 1024 * 1024): ?array
     {
         $contents = $this->read($server, $path, $maxBytes);
+        $decoded = $contents === null ? null : json_decode($contents, true);
+
+        return is_array($decoded) ? $decoded : null;
+    }
+
+    /** @return array<string, mixed>|list<mixed>|null */
+    public function readJsonDirect(Server $server, string $path, int $maxBytes = 4 * 1024 * 1024): ?array
+    {
+        $contents = $this->readDirect($server, $path, $maxBytes);
         $decoded = $contents === null ? null : json_decode($contents, true);
 
         return is_array($decoded) ? $decoded : null;
@@ -107,6 +131,39 @@ final class Panel
         ], $entries);
     }
 
+    /**
+     * Lists a directory without retaining the result in per-request memory (for potentially large directories).
+     *
+     * @return list<array{name: string, size: int, file: bool, modified: string|null}>
+     */
+    public function listDirect(Server $server, string $directory): array
+    {
+        $directory = mb_trim($directory, '/');
+
+        try {
+            $entries = $this->lister->list($server, '/'.$directory);
+        } catch (DaemonConnectionException $exception) {
+            if ($directory !== '' && ! $this->exists($server, $directory)) {
+                return [];
+            }
+
+            throw $exception;
+        }
+
+        $mapped = [];
+
+        foreach ($entries as $entry) {
+            $mapped[] = [
+                'name' => (string) ($entry['name'] ?? ''),
+                'size' => (int) ($entry['size'] ?? 0),
+                'file' => (bool) ($entry['file'] ?? false),
+                'modified' => isset($entry['modified']) ? (string) $entry['modified'] : null,
+            ];
+        }
+
+        return $mapped;
+    }
+
     /** @param list<string> $files */
     public function delete(Server $server, string $root, array $files): void
     {
@@ -117,6 +174,28 @@ final class Panel
         $this->deleter->delete($server, $root, $files);
         $this->forget($server, $root);
         Activity::event('server:file.delete')->subject($server)->property('directory', $root)->property('files', $files)->log();
+    }
+
+    /**
+     * Deletes files without listing the parent directory first, ignoring missing files or directories.
+     *
+     * @param  list<string>  $files
+     */
+    public function deleteDirect(Server $server, string $root, array $files): void
+    {
+        if ($files === []) {
+            return;
+        }
+
+        try {
+            $this->deleter->delete($server, $root, $files);
+            $this->forget($server, $root);
+            Activity::event('server:file.delete')->subject($server)->property('directory', $root)->property('files', $files)->log();
+        } catch (DaemonConnectionException $exception) {
+            if (! in_array($exception->getStatusCode(), [404, 500], true)) {
+                throw $exception;
+            }
+        }
     }
 
     /**

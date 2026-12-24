@@ -14,7 +14,8 @@ final class GameSpyQuery
     /** @return array{info: array<string, string>, players: list<string>} */
     public static function query(string $host, int $port, float $timeout = 2.0): array
     {
-        $socket = @stream_socket_client("udp://{$host}:{$port}", $code, $message, $timeout);
+        $address = str_contains($host, ':') && ! str_starts_with($host, '[') ? "[{$host}]" : $host;
+        $socket = @stream_socket_client("udp://{$address}:{$port}", $code, $message, $timeout);
 
         if ($socket === false) {
             throw new RuntimeException("Could not open a query socket to {$host}:{$port}: {$message}");

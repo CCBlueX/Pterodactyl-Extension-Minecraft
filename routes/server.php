@@ -8,6 +8,7 @@ use Minecraft\Http\Controllers\LogController;
 use Minecraft\Http\Controllers\MetaController;
 use Minecraft\Http\Controllers\PlayerActionController;
 use Minecraft\Http\Controllers\PlayerController;
+use Minecraft\Http\Controllers\PlayerItemController;
 use Minecraft\Http\Controllers\PropertiesController;
 use Minecraft\Http\Controllers\StatusController;
 
@@ -20,6 +21,8 @@ Route::put('/properties/raw', [PropertiesController::class, 'replace']);
 
 Route::get('/players', [PlayerController::class, 'index']);
 Route::get('/players/{uuid}', [PlayerController::class, 'show']);
+Route::post('/players/{uuid}/items/move', [PlayerItemController::class, 'move']);
+Route::post('/players/{uuid}/items/delete', [PlayerItemController::class, 'delete']);
 Route::post('/players/actions', [PlayerActionController::class, 'store']);
 
 Route::get('/history', [HistoryController::class, 'show']);
