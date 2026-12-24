@@ -4,23 +4,23 @@ declare(strict_types=1);
 
 namespace Minecraft\Tests\Unit;
 
-use Minecraft\MinecraftProvider;
 use Minecraft\Query\ServerStatus;
+use Minecraft\Support\ItemIcons;
 use PHPUnit\Framework\TestCase;
 
 final class IssueFixesTest extends TestCase
 {
     public function test_default_item_icon_templates_match_validation_pattern(): void
     {
-        foreach (MinecraftProvider::ITEM_ICONS as $url) {
-            $this->assertMatchesRegularExpression(MinecraftProvider::ITEM_ICON_URL_PATTERN, $url);
+        foreach (ItemIcons::DEFAULTS as $url) {
+            $this->assertMatchesRegularExpression(ItemIcons::URL_PATTERN, $url);
             $this->assertLessThanOrEqual(255, mb_strlen($url));
         }
 
-        $this->assertContains('required', MinecraftProvider::ITEM_ICON_RULES);
-        $this->assertContains('string', MinecraftProvider::ITEM_ICON_RULES);
-        $this->assertContains('max:255', MinecraftProvider::ITEM_ICON_RULES);
-        $this->assertNotContains('url', MinecraftProvider::ITEM_ICON_RULES);
+        $this->assertContains('required', ItemIcons::RULES);
+        $this->assertContains('string', ItemIcons::RULES);
+        $this->assertContains('max:255', ItemIcons::RULES);
+        $this->assertNotContains('url', ItemIcons::RULES);
     }
 
     public function test_item_icon_pattern_accepts_templates_and_rejects_invalid_urls(): void
@@ -33,7 +33,7 @@ final class IssueFixesTest extends TestCase
         ];
 
         foreach ($valid as $url) {
-            $this->assertMatchesRegularExpression(MinecraftProvider::ITEM_ICON_URL_PATTERN, $url);
+            $this->assertMatchesRegularExpression(ItemIcons::URL_PATTERN, $url);
         }
 
         $invalid = [
@@ -47,7 +47,7 @@ final class IssueFixesTest extends TestCase
         ];
 
         foreach ($invalid as $url) {
-            $this->assertDoesNotMatchRegularExpression(MinecraftProvider::ITEM_ICON_URL_PATTERN, $url);
+            $this->assertDoesNotMatchRegularExpression(ItemIcons::URL_PATTERN, $url);
         }
     }
 

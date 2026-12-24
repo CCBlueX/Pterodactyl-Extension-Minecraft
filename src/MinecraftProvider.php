@@ -9,21 +9,18 @@ use Minecraft\Console\CleanLogsCommand;
 use Minecraft\Console\PruneHistoryCommand;
 use Minecraft\Console\SamplePlayersCommand;
 use Minecraft\Panel\Panel;
+use Minecraft\Support\ItemIcons;
 use Pterodactyl\Extensions\ExtensionProvider;
 use Pterodactyl\Services\Extensions\ExtensionSettingDefinition;
 use Pterodactyl\Services\Extensions\ExtensionSettingsDefinition;
 
 class MinecraftProvider extends ExtensionProvider
 {
-    public const array ITEM_ICONS = [
-        'https://mc.nerothe.com/img/1.21.11/minecraft_{name}.png',
-        'https://assets.mcasset.cloud/latest/assets/minecraft/textures/item/{name}.png',
-        'https://assets.mcasset.cloud/latest/assets/minecraft/textures/block/{name}.png',
-    ];
+    public const array ITEM_ICONS = ItemIcons::DEFAULTS;
 
-    public const string ITEM_ICON_URL_PATTERN = '#^https?://[^\s/]+(?:/[^\s]*)?$#i';
+    public const string ITEM_ICON_URL_PATTERN = ItemIcons::URL_PATTERN;
 
-    public const array ITEM_ICON_RULES = ['required', 'string', 'max:255', 'regex:'.self::ITEM_ICON_URL_PATTERN];
+    public const array ITEM_ICON_RULES = ItemIcons::RULES;
 
     public function register(): void
     {
